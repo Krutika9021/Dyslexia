@@ -8,26 +8,26 @@ A modern, multi-service screening platform leveraging eye-tracking metrics, beha
 
 ```mermaid
 graph TD
-    subgraph Frontend [Browser / React + Vite]
-        UI[Assessment Pages] -->|WebGazer gaze capture| Tracker[CameraTracker.tsx]
-        Tracker -->|Capture Gaze Stream| Games[Interactive Games & Reading Tasks]
-        Tracker -->|POST /api/dyslexia/analyze| Express[Express server.js :5000]
+    subgraph Frontend ["Browser / React + Vite"]
+        UI["Assessment Pages"] -->|"WebGazer gaze capture"| Tracker["CameraTracker.tsx"]
+        Tracker -->|"Capture Gaze Stream"| Games["Interactive Games & Reading Tasks"]
+        Tracker -->|"POST /api/dyslexia/analyze"| Express["Express server.js :5000"]
     end
 
-    subgraph Backend [Express API / Node.js]
-        Express -->|Forward payload| FastAPI[FastAPI Service :8000]
-        Express -->|INSERT INTO dyslexia_sessions| DB[(PostgreSQL)]
+    subgraph Backend ["Express API / Node.js"]
+        Express -->|"Forward payload"| FastAPI["FastAPI Service :8000"]
+        Express -->|"INSERT INTO dyslexia_sessions"| DB[("PostgreSQL")]
     end
 
-    subgraph MLService [Python FastAPI Service]
-        FastAPI -->|POST /save-data| Features[Ocular-Motor Feature Extraction via process_gaze.py]
-        Features -->|13 Model Features| Model[Serialized GradientBoosting Pipeline]
-        Model -->|Prediction + Hard Rules| Risk[Risk Score & Confidence]
-        Risk -->|JSON + CSV| FastAPI
+    subgraph MLService ["Python FastAPI Service"]
+        FastAPI -->|"POST /save-data"| Features["Ocular-Motor Feature Extraction via process_gaze.py"]
+        Features -->|"13 Model Features"| Model["Serialized GradientBoosting Pipeline"]
+        Model -->|"Prediction + Hard Rules"| Risk["Risk Score & Confidence"]
+        Risk -->|"JSON + CSV"| FastAPI
     end
 
-    Express -->|GET /api/dyslexia/sessions/:userId| DB
-    FastAPI -->|GET /list-results, /result/{file}, /my-result/{id}| Storage[(data/sessions/ & data/results/)]
+    Express -->|"GET /api/dyslexia/sessions/:userId"| DB
+    FastAPI -->|"GET /list-results, /result/{file}, /my-result/{id}"| Storage[("data/sessions/ & data/results/")]
 ```
 
 ---
