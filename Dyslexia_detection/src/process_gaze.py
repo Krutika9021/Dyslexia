@@ -55,7 +55,8 @@ def build_gaze_array(gaze_stream):
     return a
 
 def interpolate_missing(gaze_arr, max_gap_ms=100):
-    # linear interpolate small gaps in x,y where values are nan
+    # linear interpolate small gaps in x,y where values are nan.
+    # max_gap_ms is accepted for API stability; large-gap masking is not enforced.
     if gaze_arr.size == 0: return gaze_arr
     t = gaze_arr[:,0]
     x = gaze_arr[:,1]
@@ -67,15 +68,6 @@ def interpolate_missing(gaze_arr, max_gap_ms=100):
     # linear interpolate each of x,y over time
     xi = np.interp(t, t[ok], x[ok])
     yi = np.interp(t, t[ok], y[ok])
-    # Avoid interpolating across large gaps: if gap > max_gap, set NaN
-    dt = np.diff(t)
-    gap_idx = np.where(dt > max_gap_ms)[0]
-    for gi in gap_idx:
-        # mask between gi+1 region: set to NaN
-        start = int(np.where(t == t[gi+1])[0][0])
-        # find previous ok index
-        # set to NaN for points within this gap region
-        pass  # keep simple: we won't enforce large gap masking here
     out = np.vstack([t, xi, yi]).T
     return out
 

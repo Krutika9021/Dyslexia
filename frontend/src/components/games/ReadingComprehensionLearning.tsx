@@ -5,6 +5,7 @@ import { BookOpen, Volume2, Star, Trophy, Play, Pause } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 import { getLearningProfile, updateGameProgress, getAdaptiveDifficulty, getEncouragingMessage, speakText } from '../../lib/learningProgress'
 import { saveGameScore } from '../../services/scoreService'
+import { API_BASE } from '../../services/apiConfig'
 import { CameraTracker } from '../tracking/CameraTracker'
 import { DIFFICULTY_SETTINGS } from '../../data/difficultySystem'
 
@@ -306,7 +307,7 @@ const ReadingComprehensionLearning: React.FC = () => {
     const loadLatestSessionRisk = async () => {
       if (!gameState.gameOver || !user) return
       try {
-        const response = await fetch(`http://localhost:5000/api/dyslexia/sessions/${String(user.id)}`)
+        const response = await fetch(`${API_BASE}/dyslexia/sessions/${String(user.id)}`)
         if (!response.ok) return
         const data = await response.json()
         const latest = data?.latest

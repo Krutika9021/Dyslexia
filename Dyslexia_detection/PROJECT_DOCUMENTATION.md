@@ -61,7 +61,7 @@
 ┌─────────────────┐
 │   server.py    │ → FastAPI Backend
 │                 │   ├─ Receives assessment data
-│                 │   ├─ Extracts 16 features
+│                 │   ├─ Extracts 14 features (13 model features)
 │                 │   ├─ Runs ML detection
 │                 │   └─ Stores results
 └──────┬──────────┘
@@ -107,7 +107,7 @@
    - Server receives: gaze_stream, fixations, errors, etc.
 
 5. **ML Detection** (`ml_detector.py`)
-   - **Feature Extraction:** 16 features extracted
+   - **Feature Extraction:** 14 features extracted (13 used by the model)
    - **Hard Rules Check:**
      - 0% accuracy → HIGH RISK (override ML)
      - <25% accuracy → HIGH RISK
@@ -173,13 +173,13 @@ with open(session_filepath, "w") as f:
 - `DyslexiaMLDetector` - Main detection class
 
 **Key Methods:**
-- `extract_features(payload)` - Extracts 16 features from assessment data
+- `extract_features(payload)` - Extracts 14 features (13 used by the model) from assessment data
 - `predict(payload)` - Makes ML prediction with hard rules
 - `_fallback_prediction(payload)` - Rule-based fallback if ML fails
 
 **Detection Flow:**
 1. Check hard rules (0% accuracy = HIGH)
-2. Extract 16 features
+2. Extract 14 features (13 model features)
 3. Load ML model
 4. Make prediction
 5. Adjust if accuracy is low
@@ -212,30 +212,32 @@ with open(session_filepath, "w") as f:
 ---
 
 #### `src/train_model.py` - **Model Training Script**
-**Role:** Generates synthetic dataset and trains ML model
+**Role:** Trains the ML model from the synthetic dataset
 
 **What It Does:**
-1. **Generates Synthetic Dataset:**
-   - Creates 1500 samples
-   - Simulates dyslexia vs non-dyslexia cases
-   - Based on research patterns (e.g., dyslexia → longer fixations, more regressions)
+1. **Loads the Synthetic Dataset:**
+   - 1500 sessions in `data/synthetic_eye_dyslexia_dataset.csv`
+     (1192 non-dyslexia / 308 dyslexia)
+   - Note: no generator script for this CSV exists in this repo — it was
+     committed as data only
 
 2. **Trains Model:**
    - Algorithm: Gradient Boosting Classifier
-   - 150 trees, learning rate 0.08
-   - Preprocessing: StandardScaler (numerical) + OneHotEncoder (categorical)
+   - 120 trees, learning rate 0.08 (random_state 42)
+   - Preprocessing: SimpleImputer + StandardScaler (numeric),
+     SimpleImputer + OneHotEncoder (categorical)
 
 3. **Saves Model:**
    - Saves to `models/gb_eye_pipeline.pkl`
    - Includes preprocessing pipeline
 
-**Dataset Generation Logic:**
+**Dataset Generation Logic (synthetic patterns encoded in the CSV):**
 ```python
-# Dyslexia affects these patterns:
-reading_speed = 150 - 50*dyslexia  # Slower reading
-accuracy = 0.9 - 0.2*dyslexia      # Lower accuracy
-fixation_mean_dur = 200 + 80*dyslexia  # Longer fixations
-regressions_count = 3 + 4*dyslexia     # More regressions
+# Dyslexia affects these patterns (approximate, from the committed data):
+reading_speed   ~ 100 wpm vs ~150 wpm (slower reading)
+accuracy        ~ 0.70 vs ~0.90
+fixation_mean_dur  ~ 280 ms vs ~200 ms (longer fixations)
+regressions_count ~ 7 vs ~3 (more regressions)
 ```
 
 ---
@@ -332,7 +334,8 @@ regressions_count = 3 + 4*dyslexia     # More regressions
 - Lists all assessments
 - Shows: Name, Age, Score, Risk
 - Can view detailed reports
-- Requires admin header: `X-Admin: true`
+- Requires the `X-Admin-Token` header to match the backend's `ADMIN_TOKEN`
+  env var (503 if the backend has no `ADMIN_TOKEN` set, 403 on mismatch)
 
 ---
 
@@ -383,11 +386,11 @@ regressions_count = 3 + 4*dyslexia     # More regressions
 
 #### `data/synthetic_eye_dyslexia_dataset.csv` - **Training Dataset**
 **Contains:**
-- 1500 synthetic samples
-- 16 features + target (dyslexia: 0/1)
-- Generated based on research patterns
+- 1500 synthetic samples (1192 non-dyslexia / 308 dyslexia)
+- 16 columns: 15 features + target (`dyslexia`: 0/1)
+- Committed as data only — no generator script in this repo
 
-**Purpose:** Training the ML model
+**Purpose:** Training the screening ML model
 
 ---
 
@@ -412,11 +415,11 @@ regressions_count = 3 + 4*dyslexia     # More regressions
 **Size:** 1,500 samples
 
 **Generation Method:**
-- Created using `train_model.py`
-- Based on research patterns from dyslexia studies
-- Simulates realistic eye-tracking patterns
+- Committed as data only — no generator script in this repo
+- Encodes dyslexia vs. non-dyslexia patterns (slower reading, longer
+  fixations, more regressions)
 
-**Features (16 total):**
+**Columns in the CSV (15 features + 1 target):**
 1. `age` - Student age (7-13)
 2. `grade` - Grade level (2-7)
 3. `language` - English/Hindi/Marathi
@@ -434,6 +437,14 @@ regressions_count = 3 + 4*dyslexia     # More regressions
 15. `errors_count` - Number of errors
 16. `dyslexia` - Target (0=No, 1=Yes)
 
+> **Model note:** The ML pipeline uses **13 features** (the 11 numeric
+> features above minus `accuracy` and `errors_count`, plus `language` and
+> `device_type` as categoricals). `accuracy` and `errors_count` are
+> deliberately excluded because they correlate strongly with the synthetic
+> target (point-biserial `accuracy` ≈ −0.85, `errors_count` ≈ +0.76), i.e.
+> they act as label proxies. The inference payload still carries `accuracy`
+> (14th column), which the `ColumnTransformer` ignores.
+
 **Dyslexia Patterns (Research-Based):**
 ```python
 # Dyslexia cases show:
@@ -444,9 +455,9 @@ regressions_count = 3 + 4*dyslexia     # More regressions
 - Higher scanpath entropy (disorganized)
 ```
 
-**Distribution:**
-- 80% Non-dyslexia (1200 samples)
-- 20% Dyslexia (300 samples)
+**Distribution (measured in the CSV):**
+- 79% Non-dyslexia (1192 samples)
+- 21% Dyslexia (308 samples)
 
 ---
 
@@ -460,13 +471,16 @@ regressions_count = 3 + 4*dyslexia     # More regressions
 
 **Training Details:**
 - **Algorithm:** GradientBoostingClassifier
-- **Trees:** 150 estimators
+- **Trees:** 120 estimators
 - **Learning Rate:** 0.08
 - **Random State:** 42 (for reproducibility)
 
 **Preprocessing:**
-- **Numerical Features:** StandardScaler (normalizes to mean=0, std=1)
-- **Categorical Features:** OneHotEncoder (creates binary columns)
+- **Numeric Features:** SimpleImputer (median) + StandardScaler
+- **Categorical Features:** SimpleImputer (most-frequent) + OneHotEncoder
+
+**Note:** `models/gb_eye_pipeline.pkl` is kept out of Git — regenerate it
+locally with `python src/train_model.py` before running or deploying.
 
 **Pipeline:**
 ```
@@ -474,15 +488,20 @@ Input → Preprocessing → Gradient Boosting → Prediction (0 or 1)
 ```
 
 **Model Performance:**
-- Trained on synthetic data
-- Validates on patterns matching research
-- Feature importance shows `accuracy` is most important (90.5%)
+- Screening model trained on the synthetic dataset; its metrics are an
+  upper bound, not clinical accuracy. Real-student evaluation (15 weak-label
+  assessments) lives in `src/evaluate.py`.
+- The ETDD70 clinical dataset is **not present in this repo yet** — no
+  clinical metrics are reported until the dataset and its evaluation are
+  added.
 
-**Why Gradient Boosting?**
-- Handles non-linear relationships
-- Feature importance available
-- Good with mixed data types
-- Robust to outliers
+**Model Choice:**
+- Chose Gradient Boosting over deeper models (e.g., CNNs) because the real
+  ETDD70 clinical dataset contains only 70 subjects, making regularized
+  tree ensembles stronger and less prone to overfitting on small tabular
+  eye-tracking features.
+- Also: handles non-linear relationships, feature importance available,
+  works with mixed data types, robust to outliers.
 
 ---
 
@@ -702,8 +721,9 @@ Input → Preprocessing → Gradient Boosting → Prediction (0 or 1)
   "method": "ml",                // Detection method
   "prediction": 0,               // 0=No, 1=Yes
   "feature_importance": {
-    "num__accuracy": 0.905,      // Accuracy is 90.5% important!
-    "num__regressions_count": 0.078,
+    "num__regressions_count": 0.899,   // Dominant feature (measured)
+    "num__fixation_count": 0.073,
+    "num__saccade_mean_amp": 0.012,
     ...
   },
   "reason": "ML/Statistical analysis"
@@ -744,7 +764,7 @@ Input → Preprocessing → Gradient Boosting → Prediction (0 or 1)
 ┌─────────────────────────────────────┐
 │  2. FEATURE EXTRACTION              │
 ├─────────────────────────────────────┤
-│  Extract 16 features from payload:  │
+│  Extract 14 features from payload:  │
 │  • Demographics (age, grade, etc.)  │
 │  • Performance (accuracy, speed)    │
 │  • Eye tracking (fixations, etc.)   │
@@ -796,11 +816,17 @@ Even if ML predicts low risk, we adjust:
 
 ### Feature Importance
 
-From trained model:
-- **Accuracy:** 90.5% importance (most critical!)
-- **Regressions:** 7.8% importance
-- **Fixation Duration:** 3.9% importance
-- Others: <1% each
+From the retrained model (measured on the synthetic screening set):
+- **Regressions:** 0.899 importance (dominant feature)
+- **Fixation Count:** 0.073 importance
+- **Saccade Mean Amplitude:** 0.012 importance
+- **Scanpath Entropy / Fixation Duration:** ~0.005 each
+- Others: <0.01 each
+
+> `accuracy` is **not** a model feature (excluded as a label proxy), so it
+> does not appear in feature importance. The high ranking of regressions on
+> synthetic data reflects the synthetic label's correlation with that field,
+> not a clinical finding.
 
 ---
 
@@ -894,7 +920,7 @@ From trained model:
    - "Data: JSON for sessions, CSV for analysis"
 
 3. **How It Works:**
-   - "Student takes assessment → We track eye movements → Extract 16 features → ML predicts risk"
+   - "Student takes assessment → We track eye movements → Extract 14 features (13 model features) → ML predicts risk"
    - "We use I-VT algorithm to detect fixations and saccades"
    - "Hard rules ensure 0% accuracy = HIGH risk (safety net)"
 
@@ -906,7 +932,7 @@ From trained model:
 5. **Model Details:**
    - "Custom-trained Gradient Boosting model"
    - "Synthetic dataset (1500 samples) based on research"
-   - "Accuracy is 90.5% important feature"
+   - "Regressions is the most important feature in the model"
    - "Not using pre-trained model - we trained our own"
 
 6. **Code Structure:**
@@ -985,9 +1011,9 @@ From trained model:
 
 ### Key Statistics to Mention
 
-- **16 Parameters** tracked per assessment
+- **14 Columns / 13 Model Features** tracked per assessment
 - **1500 Samples** in training dataset
-- **90.5% Feature Importance** for accuracy
+- **Regressions = dominant feature** (measured importance 0.899; accuracy excluded as a label proxy)
 - **Real-time Processing** (results in seconds)
 - **Complete Audit Trail** (every gaze point stored)
 
@@ -1097,8 +1123,8 @@ abc-123,John Doe,10,4,2,4,50.0,Medium,0.55,0.88,250,5,120
 **Detection:**
 - Hard rules (safety net)
 - ML prediction (primary)
-- 16 features analyzed
-- Accuracy is most important (90.5%)
+- 14 features extracted (13 model features; accuracy & errors_count excluded as label proxies)
+- Regressions is the dominant model feature
 
 **Future:**
 - Real eye-tracking

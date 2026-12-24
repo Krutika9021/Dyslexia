@@ -8,7 +8,8 @@ export interface DashboardStats {
   improvementTrend: number
 }
 
-const API_URL = "http://localhost:5000/api";
+import { API_BASE } from './apiConfig'
+const API_URL = API_BASE
 
 export async function getDashboardStats(): Promise<DashboardStats> {
   try {

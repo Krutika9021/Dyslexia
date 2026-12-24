@@ -1,3 +1,5 @@
+import { API_BASE } from './apiConfig';
+
 interface SessionData {
   sessionId: string;
   userId: string;
@@ -18,7 +20,7 @@ export const sessionService = {
     localStorage.setItem('dyslexiaSessions', JSON.stringify(sessions));
 
     try {
-      const response = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/sessions`, {
+      const response = await fetch(`${API_BASE}/sessions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(sessionData)
@@ -40,7 +42,7 @@ export const sessionService = {
 
   async fetchUserSessions(userId: string): Promise<SessionData[]> {
     try {
-      const response = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/sessions/${userId}`);
+      const response = await fetch(`${API_BASE}/sessions/${userId}`);
       if (!response.ok) throw new Error('Failed to fetch sessions');
       return await response.json();
     } catch (error) {

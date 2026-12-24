@@ -28,7 +28,10 @@ for file in os.listdir(SESSIONS_DIR):
         if accuracy is None or reading_speed is None:
             continue
 
-        # Baseline weak label from behavioral thresholds; replace with clinical labels when available.
+        # Baseline weak label from behavioral thresholds; replace with clinical
+        # labels when available. This CSV feeds evaluate.py (real-student
+        # evaluation only) — the deployed screening model is trained on the
+        # synthetic dataset, not on these real-student rows.
         presence_of_dyslexia = int(
             accuracy < 0.6 and reading_speed < 100
         )
@@ -46,6 +49,7 @@ for file in os.listdir(SESSIONS_DIR):
             "saccade_mean_amp": saccade_stats.get("mean_amplitude", 0.0),
             "regressions_count": regressions.get("count", 0),
             "scanpath_entropy": s.get("scanpath_entropy", 0.0),
+            "reading_speed": float(reading_speed),
             "total_reading_time": float(s.get("total_reading_time_ms", 0)) / 1000.0,
             "presence_of_dyslexia": presence_of_dyslexia
         })

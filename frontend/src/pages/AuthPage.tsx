@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { Brain, Eye, EyeOff, Mail, Lock, User } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import LoadingSpinner from '../components/ui/LoadingSpinner'
+import { API_URL } from '../services/apiConfig'
 
 /* ================= SCHEMAS ================= */
 
@@ -62,8 +63,6 @@ const AuthPage: React.FC = () => {
   const handleSignIn = async (data: SignInForm) => {
     setLoading(true)
 
-    const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000'
-
     try {
       const res = await fetch(`${API_URL}/api/auth/login`, {
         method: 'POST',
@@ -98,8 +97,6 @@ const AuthPage: React.FC = () => {
 
   const handleSignUp = async (data: SignUpForm) => {
     setLoading(true)
-
-    const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000'
 
     try {
       const res = await fetch(`${API_URL}/api/auth/register`, {

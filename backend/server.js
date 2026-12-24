@@ -9,6 +9,13 @@ require("dotenv").config();
 const app = express();
 const ML_API_URL = process.env.ML_API_URL || "http://localhost:8000";
 const ML_TIMEOUT_MS = Number(process.env.ML_TIMEOUT_MS || 10000);
+if (!process.env.ML_API_URL) {
+  console.warn(
+    "[config] ML_API_URL is not set; defaulting to http://localhost:8000. " +
+      "In production this will point at the wrong service — set ML_API_URL " +
+      "to the FastAPI service URL."
+  );
+}
 
 const buildErrorResponse = (error, details, code) => ({
   error,
@@ -17,7 +24,9 @@ const buildErrorResponse = (error, details, code) => ({
 });
 
 app.use(cors({
-  origin: true,
+  origin: process.env.CORS_ORIGINS
+    ? process.env.CORS_ORIGINS.split(",").map((s) => s.trim()).filter(Boolean)
+    : ["http://localhost:5173", "http://localhost:3000"],
   credentials: true,
   methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
   allowedHeaders: ["Content-Type", "Authorization"],

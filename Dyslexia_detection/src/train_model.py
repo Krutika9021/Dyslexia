@@ -18,23 +18,46 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.utils.class_weight import compute_sample_weight
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DATA_PATH = os.path.join(BASE_DIR, "../data/training_from_sessions.csv")
-MODEL_PATH = os.path.join(BASE_DIR, "../models/gb_eye_pipeline.pkl")
-TARGET_COL = "presence_of_dyslexia"
+"""Train the screening model from the SYNTHETIC eye-tracking dataset.
 
+Data: ../data/synthetic_eye_dyslexia_dataset.csv (1500 generated sessions,
+1192 negative / 308 positive; target column 'dyslexia'). NOTE: no generator
+script for this CSV is present in this repo; it was committed as data only.
+
+The target is a weak label that correlates strongly with behavioral
+features — in the CSV, accuracy (corr -0.85) and reading_speed (corr -0.70).
+'accuracy' is therefore deliberately excluded from the model features.
+'reading_speed' is a genuine ocular-motor indicator in this dataset and is
+kept, but the high training accuracy below largely reflects that
+correlation, so the screening model's synthetic-data metrics are an upper
+bound, not clinical accuracy. Real-student evaluation is separate: run
+src/evaluate.py, which builds rows from data/sessions/*.json with weak
+behavioral labels and reports hold-out + grouped-CV metrics.
+"""
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DATA_PATH = os.path.join(BASE_DIR, "../data/synthetic_eye_dyslexia_dataset.csv")
+MODEL_PATH = os.path.join(BASE_DIR, "../models/gb_eye_pipeline.pkl")
+TARGET_COL = "dyslexia"
+
+# Ocular-motor and demographic features only.
+# EXCLUDED: accuracy — in this dataset it is a label proxy (point-biserial
+# correlation -0.85 with the target). errors_count is also excluded.
+# 'reading_speed' IS a label proxy here too (corr -0.70); it is kept because
+# it is a genuine reading indicator, but the synthetic metrics are inflated
+# by that correlation — see the module docstring.
 NUMERIC_FEATURES = [
     "age",
     "grade",
     "family_history",
     "calibration_quality",
+    "reading_speed",
     "fixation_mean_dur",
     "fixation_count",
     "saccade_mean_amp",
     "regressions_count",
     "scanpath_entropy",
     "total_reading_time",
-    "errors_count",
 ]
 CATEGORICAL_FEATURES = ["language", "device_type"]
 MODEL_FEATURES = NUMERIC_FEATURES + CATEGORICAL_FEATURES
@@ -110,9 +133,10 @@ def main():
         y_prob = pipeline.predict_proba(X_test)[:, 1]
         val_roc = float(roc_auc_score(y_test, y_prob))
 
-    print()
     print("=" * 52)
-    print(" MODEL METRICS (Gradient Boosting on session features)")
+    print(" MODEL METRICS (Gradient Boosting on synthetic screening data)")
+    print(" Source: synthetic_eye_dyslexia_dataset.csv — generated sessions,")
+    print(" NOT a clinical dataset. Use evaluate.py for real-student metrics.")
     print("=" * 52)
     print(f"  Train rows:     {len(y_train)}")
     print(f"  Validate rows: {len(y_test)}")

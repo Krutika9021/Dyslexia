@@ -1,4 +1,5 @@
-const API_URL = "http://localhost:5000/api/auth";
+import { API_BASE } from './apiConfig'
+const API_URL = `${API_BASE}/auth`
 
 export async function signUp(
   email: string,

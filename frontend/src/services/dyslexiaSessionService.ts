@@ -1,4 +1,4 @@
-const API_BASE = `${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api`
+import { API_BASE } from './apiConfig'
 
 export type DyslexiaSessionError = { expected: string; actual: string } | Record<string, unknown>
 export type FixationStats = Record<string, unknown> & { mean_duration?: number; count?: number }

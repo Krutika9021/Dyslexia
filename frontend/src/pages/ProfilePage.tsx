@@ -19,6 +19,7 @@ import { masteryPercentFromRaw } from '../lib/displayMastery'
 import { scoreRowToPercent } from '../lib/profileAggregates'
 import { getAssessment } from '../services/assessmentService'
 import { getRecentScores } from '../services/scoreService'
+import { API_BASE } from '../services/apiConfig'
 
 /* ================= TYPES ================= */
 
@@ -171,7 +172,7 @@ const ProfilePage: React.FC = () => {
 
         // Latest dyslexia assessment session
         try {
-          const dyslexiaRes = await fetch(`http://localhost:5000/api/dyslexia/sessions/${String(user.id)}`)
+          const dyslexiaRes = await fetch(`${API_BASE}/dyslexia/sessions/${String(user.id)}`)
           if (dyslexiaRes.ok) {
             const report: DyslexiaSessionsApiResponse = await dyslexiaRes.json()
             setDyslexiaReport(report.latest ?? null)
@@ -192,7 +193,7 @@ const ProfilePage: React.FC = () => {
         let progressStats: ProgressStatsResponse | null = null
 
         try {
-          const statsResponse = await fetch('http://localhost:5000/api/progress/stats', {
+          const statsResponse = await fetch(`${API_BASE}/progress/stats`, {
             headers: token ? { Authorization: `Bearer ${token}` } : {},
           })
           if (statsResponse.ok) {

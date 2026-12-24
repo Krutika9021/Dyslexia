@@ -49,6 +49,7 @@ const CameraTracker: React.FC<CameraTrackerProps> = ({
   const sessionStartedAtRef = useRef<string>('')
   const [cameraActive, setCameraActive] = useState(false)
   const [sessionDuration, setSessionDuration] = useState(0)
+  const [emptyGazeWarning, setEmptyGazeWarning] = useState(false)
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const { isReady, error: gazeError, gazeStream, fixationStats, regressions, gazeMetrics, startTracking, stopTracking } = useWebGazerTracking()
   const fixationStatsRef = useRef(fixationStats)
@@ -179,6 +180,7 @@ const CameraTracker: React.FC<CameraTrackerProps> = ({
     setIsRecording(true)
     setStatus('Recording')
     setSessionDuration(0)
+    setEmptyGazeWarning(false)
     const startedAt = new Date().toISOString()
     sessionStartedAtRef.current = startedAt
     const newMetrics = { ...metrics, timestamp: startedAt, scoreTotal: latestGameScoreRef.current }
@@ -239,6 +241,8 @@ const CameraTracker: React.FC<CameraTrackerProps> = ({
         console.log('Session Saved')
       } else if (isRecordingRef.current) {
         console.warn('No gaze points captured; skipping /api/dyslexia/analyze submit.')
+        setEmptyGazeWarning(true)
+        setStatus('Completed')
       } else {
         console.log('Session ended before recording started; no session saved.')
       }
@@ -318,6 +322,11 @@ const CameraTracker: React.FC<CameraTrackerProps> = ({
                 <span className="font-medium text-gray-600">Off-Screen</span>
                 <span className="text-gray-700">{gazeMetrics.offScreenCount}</span>
               </div>
+              {emptyGazeWarning && (
+                <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-800 mt-2">
+                  ⚠ No gaze data captured during this session
+                </div>
+              )}
             </div>
           </div>
         </div>

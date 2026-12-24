@@ -1,6 +1,11 @@
 /**
  * Lightweight risk estimate from session fields when full ML / gaze is unavailable.
  * Outputs risk_score in ~[0.06, 0.94] and a binary ml_prediction (1 = elevated concern).
+ *
+ * NOTE: The Python ML service (src/ml_detector.py) is the source of truth for risk
+ * thresholds and the real model prediction. These JS constants are only an
+ * approximation for the Express layer when the Python service is unreachable — do
+ * not tune them independently of the Python side; keep them in sync manually.
  */
 function estimateRiskFromSession(payload) {
   const total = Math.max(1, Number(payload.total) || 1);

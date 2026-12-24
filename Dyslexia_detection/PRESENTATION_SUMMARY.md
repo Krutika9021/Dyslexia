@@ -8,9 +8,9 @@
 
 ## 📊 Key Numbers
 
-- **16 Parameters** tracked per assessment
-- **1500 Samples** in training dataset  
-- **90.5%** - Accuracy is the most important feature
+- **14 Columns / 13 Model Features** tracked per assessment (11 numeric + 2 categorical; `accuracy` and `errors_count` excluded from model as label proxies)
+- **1500 Sessions** in the synthetic training dataset (no clinical metrics yet)
+- **Screening tool** — Gradient Boosting (120 trees, learning rate 0.08)
 - **Real-time** - Results in seconds
 - **100%** - Complete data stored for research
 
@@ -23,7 +23,7 @@ Student Takes Assessment
     ↓
 We Track: Eye Movements + Answers + Time
     ↓
-Extract 16 Features
+Extract 14 Columns (13 model features; accuracy & errors_count excluded)
     ↓
 AI Analyzes Patterns
     ↓
@@ -52,23 +52,26 @@ Risk Level: Low / Medium / High
 
 **Algorithm:** Gradient Boosting Classifier
 
-**Dataset:** Synthetic (1500 samples) based on research
+**Dataset:** Synthetic screening data (1500 sessions, committed as data only —
+no generator script in this repo). No clinical dataset (e.g. ETDD70) is in
+the repo yet, so no clinical metrics are reported.
 
-**Features:** 16 total
-- Primary: Accuracy (90.5% importance)
-- Secondary: Regressions, Fixations, Reading Speed
+**Features:** 13 model features (11 numeric + 2 categorical). 14 columns are
+passed to the pipeline; `accuracy` and `errors_count` are excluded from the
+model as label proxies.
+- Key: Regressions, Fixations, Reading Speed, Scanpath Entropy
 
 **Training:**
-- 150 trees
+- 120 trees
 - Learning rate: 0.08
-- Preprocessing: StandardScaler + OneHotEncoder
+- Preprocessing: Imputer + StandardScaler, Imputer + OneHotEncoder
 
 ---
 
 ## 📈 What Gets Tracked
 
 ### Primary Indicators
--  **Accuracy** (score/total) - Most important!
+-  **Accuracy** (score/total) - Tracked for reporting; excluded from the ML model (used only by hard-rule fallbacks)
 -  **Error Count** - How many wrong
 -  **Score** - Raw performance
 
@@ -95,7 +98,7 @@ Risk Level: Low / Medium / High
    - <25% accuracy → HIGH RISK (85%)
 
 2. **ML Prediction**
-   - Extract 16 features
+   - Extract 14 features
    - Run through trained model
    - Get probability (0-1)
 
@@ -145,7 +148,7 @@ Risk Level: Low / Medium / High
 ### For Technical Audience:
 - "Custom-trained Gradient Boosting model"
 - "I-VT algorithm for fixation detection"
-- "16 features extracted from assessment"
+- "14 features extracted from assessment"
 - "Hard rules ensure safety (0% = HIGH risk)"
 
 ### For Non-Technical Audience:
@@ -171,7 +174,9 @@ A: Yes, designed for school use. Web-based, no special equipment.
 A: No, we trained our own model on synthetic data based on research patterns.
 
 **Q: What dataset did you use?**  
-A: Synthetic dataset (1500 samples) generated based on dyslexia research patterns.
+A: A synthetic screening dataset (1500 sessions) committed as data only. A
+clinical dataset (ETDD70) is not in the repo yet — no clinical metrics are
+reported until it is added.
 
 ---
 
@@ -189,11 +194,11 @@ A: Synthetic dataset (1500 samples) generated based on dyslexia research pattern
 ## 🎓 Technical Details (If Asked)
 
 - **Backend:** FastAPI (Python)
-- **Frontend:** HTML/JavaScript
+- **Frontend:** HTML/JavaScript (ML subsystem pages in src/web)
 - **ML:** Scikit-learn Gradient Boosting
 - **Algorithm:** I-VT for fixations, regression detection
 - **Storage:** JSON (sessions), CSV (analysis)
-- **Model:** Custom-trained, 150 trees, 0.08 learning rate
+- **Model:** Custom-trained, 120 trees, 0.08 learning rate
 
 ---
 

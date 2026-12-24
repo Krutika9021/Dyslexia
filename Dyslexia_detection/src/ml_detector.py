@@ -87,11 +87,7 @@ class DyslexiaMLDetector:
         
     
         scanpath_entropy = payload.get("scanpath_entropy", 0.0)
-        
-        
-        errors = payload.get("errors", [])
-        errors_count = len(errors)
-        
+
         calibration_data = payload.get("calibration_data", {})
         calibration_quality = calibration_data.get("calibration_quality", 0.9)
         
@@ -112,7 +108,6 @@ class DyslexiaMLDetector:
             "regressions_count": regressions_count,
             "scanpath_entropy": scanpath_entropy,
             "total_reading_time": total_reading_time,
-            "errors_count": errors_count
         }
         
         return features
@@ -220,7 +215,7 @@ class DyslexiaMLDetector:
                     else:
                         feature_names = [f"feature_{idx}" for idx in range(len(importances))]
                     feature_importance = dict(zip(feature_names, importances.tolist()))
-            except:
+            except Exception:
                 pass
             
             return {
@@ -289,7 +284,9 @@ class DyslexiaMLDetector:
             if entropy > 3.0:
                 risk_score += 0.08
             
-            errors_count = features.get("errors_count", 0)
+            # errors_count is no longer a model feature (label proxy). The
+            # rule-based fallback still uses it, so recompute from the raw payload.
+            errors_count = len(payload.get("errors", []))
             if errors_count >= total:
                 risk_score += 0.10
             elif errors_count >= total * 0.75:

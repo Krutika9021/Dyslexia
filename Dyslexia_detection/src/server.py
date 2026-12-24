@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 import json
 import os
 import csv
+import asyncio
 from datetime import datetime
 import sys
 from pathlib import Path
@@ -40,17 +41,20 @@ app = FastAPI(title="Dyslexia Detection API")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=[o.strip() for o in os.getenv("CORS_ORIGINS", "http://localhost:5173,http://localhost:5000").split(",") if o.strip()],
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-app.mount("/static", StaticFiles(directory="src/web"), name="static")
+# Paths are anchored to the repo layout (BASE_DIR = src/), not the CWD, so the
+# service behaves the same no matter where uvicorn is started from.
+WEB_DIR = BASE_DIR / "web"
+RESULTS_DIR = BASE_DIR.parent / "data" / "results"
+SESSIONS_DIR = BASE_DIR.parent / "data" / "sessions"
+RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+SESSIONS_DIR.mkdir(parents=True, exist_ok=True)
 
-RESULTS_DIR = "data/results"
-SESSIONS_DIR = "data/sessions"
-os.makedirs(RESULTS_DIR, exist_ok=True)
-os.makedirs(SESSIONS_DIR, exist_ok=True)
+app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
 
 class GazePoint(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -117,14 +121,23 @@ class DyslexiaSessionData(BaseModel):
             raise ValueError("accuracy must equal score / total")
         return self
 
+def _require_admin_token(request: Request) -> None:
+    """Admin endpoints require the ADMIN_TOKEN env var to be set and the
+    X-Admin-Token header to match it. Fails closed with 503 when unconfigured."""
+    token = os.getenv("ADMIN_TOKEN")
+    if not token:
+        raise HTTPException(status_code=503, detail="Admin token not configured (set ADMIN_TOKEN)")
+    if request.headers.get("X-Admin-Token") != token:
+        raise HTTPException(status_code=403, detail="Invalid admin token")
+
+
 @app.get("/")
 def root():
     return {"message": "Welcome to the Dyslexia Detection API 🚀"}
 
 @app.get("/list-results")
 def list_results(request: Request):
-    if request.headers.get("X-Admin") != "true":
-        raise HTTPException(status_code=403, detail="Admin access only")
+    _require_admin_token(request)
 
     results = []
 
@@ -162,12 +175,7 @@ def list_results(request: Request):
 
 @app.get("/result/{file_name}")
 def get_result(file_name: str, request: Request):
-    is_admin = (
-        request.headers.get("X-Admin") == "true" or 
-        request.query_params.get("X-Admin") == "true"
-    )
-    if not is_admin:
-        raise HTTPException(status_code=403, detail="Admin access only")
+    _require_admin_token(request)
 
     if "/" in file_name or "\\" in file_name:
         raise HTTPException(status_code=400, detail="Invalid file name")
@@ -442,32 +450,59 @@ async def save_data(req: Request):
             timestamp
         ])
 
-    # Postgres persistence (non-blocking for existing flow).
+    # Postgres persistence. The psycopg2 calls below are synchronous and would
+    # otherwise block the event loop, so they run in a thread-pool executor.
     if get_connection:
-        conn = None
-        cur = None
-        try:
+        def _db_upsert(session_id, user_id, game_type, difficulty,
+                       score, total, accuracy, fixation_mean_dur,
+                       regressions_count, reading_speed_wpm, risk, timestamp):
             conn = get_connection()
-            cur = conn.cursor()
-            cur.execute("""
-            INSERT INTO dyslexia_sessions (
-                session_id, user_id, game_type, difficulty, score, total,
-                accuracy, fixation_mean_dur, regressions_count, reading_speed_wpm, risk, timestamp
-            )
-            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
-            ON CONFLICT (session_id) DO UPDATE SET
-                user_id = EXCLUDED.user_id,
-                game_type = EXCLUDED.game_type,
-                difficulty = EXCLUDED.difficulty,
-                score = EXCLUDED.score,
-                total = EXCLUDED.total,
-                accuracy = EXCLUDED.accuracy,
-                fixation_mean_dur = EXCLUDED.fixation_mean_dur,
-                regressions_count = EXCLUDED.regressions_count,
-                reading_speed_wpm = EXCLUDED.reading_speed_wpm,
-                risk = EXCLUDED.risk,
-                timestamp = EXCLUDED.timestamp
-            """, (
+            if conn is None:
+                raise RuntimeError(
+                    "Postgres not configured (set POSTGRES_DB, POSTGRES_USER, POSTGRES_PASSWORD)"
+                )
+            try:
+                with conn.cursor() as cur:
+                    cur.execute("""
+                    INSERT INTO dyslexia_sessions (
+                        session_id, user_id, game_type, difficulty, score, total,
+                        accuracy, fixation_mean_dur, regressions_count, reading_speed_wpm, risk, timestamp
+                    )
+                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                    ON CONFLICT (session_id) DO UPDATE SET
+                        user_id = EXCLUDED.user_id,
+                        game_type = EXCLUDED.game_type,
+                        difficulty = EXCLUDED.difficulty,
+                        score = EXCLUDED.score,
+                        total = EXCLUDED.total,
+                        accuracy = EXCLUDED.accuracy,
+                        fixation_mean_dur = EXCLUDED.fixation_mean_dur,
+                        regressions_count = EXCLUDED.regressions_count,
+                        reading_speed_wpm = EXCLUDED.reading_speed_wpm,
+                        risk = EXCLUDED.risk,
+                        timestamp = EXCLUDED.timestamp
+                    """, (
+                        session_id,
+                        user_id,
+                        game_type,
+                        difficulty,
+                        score,
+                        total,
+                        accuracy,
+                        fixation_mean_dur,
+                        regressions_count,
+                        reading_speed_wpm,
+                        risk,
+                        timestamp
+                    ))
+                    conn.commit()
+            finally:
+                conn.close()
+
+        try:
+            await asyncio.get_running_loop().run_in_executor(
+                None,
+                _db_upsert,
                 session_id,
                 validated_payload.user_id,
                 validated_payload.game_type,
@@ -479,18 +514,12 @@ async def save_data(req: Request):
                 validated_payload.regressions.count,
                 validated_payload.reading_speed_wpm,
                 risk,
-                validated_payload.timestamp
-            ))
-            conn.commit()
+                validated_payload.timestamp,
+            )
             db_inserted = True
             print(f"[save-data] DB insert success for session_id={session_id}")
         except Exception as db_error:
             print(f"Warning: Failed to insert result into Postgres: {db_error}")
-        finally:
-            if cur:
-                cur.close()
-            if conn:
-                conn.close()
 
     return {
         "message": "Assessment saved successfully",
@@ -513,6 +542,8 @@ def get_my_result(session_id: str):
     cur = None
     try:
         conn = get_connection()
+        if conn is None:
+            raise HTTPException(status_code=503, detail="Database connection is not configured")
         cur = conn.cursor()
         cur.execute(
             """
